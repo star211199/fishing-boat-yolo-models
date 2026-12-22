@@ -86,6 +86,44 @@
 
 未收录（超 25 MB 网页上传上限）：`construction-hazard/yolo11s.onnx`（37,922,785 字节），原始链接见上文说明。
 
+## RKNN 模型与推理代码（2026-12-22 新增）
+
+明火烟雾与安全帽两个模型已转成 **RK3588 的 RKNN 格式**（rknn-toolkit2 2.3.2，
+`target_platform='rk3588'`，640×640 输入，RGB uint8 letterbox、/255 归一化写进模型），
+并配了板端推理代码 `rk3588-inference/`（`infer.py` 板端推理、`convert.py` PC 端转换、
+`README.md` 板端安装/运行/集成说明）。
+
+两个模型都用**拆分检测头 ONNX** 转换：每个 stride（8/16/32）分别输出 box 分支
+`(1,64,H,W)` 与 cls 分支 `(1,2,H,W)` 共 6 个输出，DFL 解码与 NMS 在 `infer.py`
+后处理。原因：明火烟雾原始标准 ONNX（单输出 `(1,6,8400)`，图内含 DFL/Softmax）
+FP16 可转，但实测 INT8 量化后类别分数被压到 0、不可用；改拆分头导出后 INT8
+模拟推理恢复正常。原始标准版 ONNX 仍保留在 `fire-smoke/` 供参考。
+
+- 类别顺序（已从模型核实）：明火烟雾 `0: smoke`、`1: fire`；安全帽 `0: Hardhat`、`1: NO-Hardhat`。
+- **FP16**：不量化精度基线，模拟推理输出与 ONNX 相关系数 ≈1.0。
+- **INT8**：w8a8 逐通道量化，体积约 4.1 MB，模拟推理与 ONNX 输出相关系数约 0.99，
+  测试图检出框/置信度与 FP16 接近。
+
+> ⚠️ **INT8 校准警告**：随附 INT8 模型的校准集是公开 COCO128 的 100 张图片
+> （letterbox 到 640），**校准集非真实渔船场景，上板前需用真实场景图重新校准**。
+> 重新校准步骤见 `rk3588-inference/README.md`（PC 端用 `convert.py --quantize int8
+> --dataset calib.txt`，校准集换成几百张真实渔船摄像头画面）。
+> 另：以上均为 PC 端模拟推理验证，尚未在真实 RK3588 板子上实测帧率与精度。
+
+新增文件清单（均小于 GitHub 网页上传 25 MB 上限）：
+
+| 文件 | 大小（字节） | SHA256 |
+|---|---|---|
+| `fire-smoke/fire-smoke-yolov8n-rkopt.onnx` | 12,079,504 | `b3d2bce8618314d0bbc92661812e1b79068e1cd35b4b9220017a46ae704050ad` |
+| `fire-smoke/fire-smoke-yolov8n-fp16.rknn` | 7,265,087 | `e81e16bd430b8ddfca9a4a30e5ebd2e4c44a76e41f9dfe2a84f94c0893f1ad8e` |
+| `fire-smoke/fire-smoke-yolov8n-int8.rknn` | 4,128,154 | `5b314219ec5764847ef073bc508d584abfc3ad8405f7c029f717c7f543bdd590` |
+| `helmet/helmet-yolov8n.onnx` | 12,082,271 | `5b27f16c3865bd9e39dbba933ab2792ca0d142a297916035ed9afbff6e7044b0` |
+| `helmet/helmet-yolov8n-fp16.rknn` | 7,267,391 | `fc343ec60e5bf96d2db25732b8b1433b2137abd780214bc79f4cc36347b0e3f3` |
+| `helmet/helmet-yolov8n-int8.rknn` | 4,129,754 | `47b8769dd89635f3e78ae0bfa529e06e91ea462165ebeace3c86463a132e4177` |
+| `rk3588-inference/infer.py` | 14,493 | `c4f24da1802ba0a2f9a48014eb319abb9ca6d7b248f522691d7008e3becd7617` |
+| `rk3588-inference/convert.py` | 4,362 | `ed93847dee190c99d6fe74d1960bbbb94feaaab040c4fa4f79400d6b4580bc4a` |
+| `rk3588-inference/README.md` | 7,958 | `e380a4957c1087a739feaf077c125ff9b8c972096f5867eb9829080e0de2cc75` |
+
 ## 来源与致谢
 
 所有权重版权归原作者所有，本仓库仅做汇集与说明，保留原始来源链接与许可证信息。如原作者要求移除，请联系仓库维护者。
